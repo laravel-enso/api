@@ -7,6 +7,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use LaravelEnso\Api\Contracts\AsForm;
 use LaravelEnso\Api\Contracts\AttachesFiles;
@@ -45,7 +46,7 @@ class Api implements Client
                 throw $exception;
             }
 
-            sleep($this->endpoint->delay());
+            Sleep::sleep($this->endpoint->delay());
 
             return $this->call();
         }
@@ -58,7 +59,7 @@ class Api implements Client
             }
 
             if ($this->shouldRetry()) {
-                sleep($this->endpoint->delay());
+                Sleep::sleep($this->endpoint->delay());
 
                 return $this->call();
             }
