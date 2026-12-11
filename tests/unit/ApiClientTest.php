@@ -8,6 +8,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use LaravelEnso\Api\Api;
 use LaravelEnso\Api\Enums\Method;
 use LaravelEnso\Api\Tests\Fixtures\ApiFixtureAuthRetryEndpoint;
@@ -29,8 +30,15 @@ class ApiClientTest extends TestCase
     {
         parent::setUp();
 
-        ApiSleepRecorder::reset();
+        Sleep::fake();
         Config::set('enso.api.debug', false);
+    }
+
+    protected function tearDown(): void
+    {
+        Sleep::fake(false);
+
+        parent::tearDown();
     }
 
     #[Test]
@@ -100,7 +108,7 @@ class ApiClientTest extends TestCase
 
         $this->assertTrue($response->successful());
         $this->assertSame(2, $api->tries());
-        $this->assertSame([2], ApiSleepRecorder::$calls);
+        Sleep::assertSequence([Sleep::for(2)->seconds()]);
     }
 
     #[Test]
@@ -114,7 +122,7 @@ class ApiClientTest extends TestCase
 
         $this->assertSame(200, $api->call()->status());
         $this->assertSame(2, $api->tries());
-        $this->assertSame([1], ApiSleepRecorder::$calls);
+        Sleep::assertSequence([Sleep::for(1)->seconds()]);
     }
 
     #[Test]
@@ -133,7 +141,7 @@ class ApiClientTest extends TestCase
             $api->call();
         } finally {
             $this->assertSame(2, $api->tries());
-            $this->assertSame([1], ApiSleepRecorder::$calls);
+            Sleep::assertSequence([Sleep::for(1)->seconds()]);
         }
     }
 
@@ -232,6 +240,7 @@ class ApiClientTest extends TestCase
     #[Test]
     public function retries_soap_faults_according_to_retry_contract(): void
     {
+        ApiSleepRecorder::reset();
         $endpoint = new ApiFixtureRetrySoapEndpoint(retryDelay: 2);
         $client = new ApiFixtureSoapClient([
             new \SoapFault('Server', 'Temporary failure'),
