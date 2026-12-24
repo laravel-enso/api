@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 use LaravelEnso\Api\Contracts\Client;
 use LaravelEnso\Api\Contracts\Endpoint;
 use LaravelEnso\Api\Contracts\QueryParameters;
+use LaravelEnso\Api\Contracts\SensitiveEndpoint;
 use LaravelEnso\Api\Contracts\SoapEndpoint;
 use LaravelEnso\Api\Enums\Direction;
 use LaravelEnso\Api\Exceptions\Api as Exception;
@@ -41,14 +42,14 @@ abstract class Action
             $this->log($endpoint, $response, $duration);
 
             if ($response->failed()) {
-                (new Handler(...$this->args($response)))->report();
+                (new Handler(...$this->args($endpoint, $response)))->report();
                 $this->handledFailure = true;
             }
 
             return $response->throw();
         } catch (Throwable $exception) {
-            if (!$this->handledFailure) {
-                (new Handler(...$this->args($exception)))->report();
+            if (! $this->handledFailure && isset($endpoint)) {
+                (new Handler(...$this->args($endpoint, $exception)))->report();
             }
 
             throw $exception;
@@ -76,8 +77,8 @@ abstract class Action
             : [];
 
         $payload = [
-            'queryParameters' => $queryParameters,
-            'body' => $endpoint->body(),
+            'queryParameters' => $endpoint instanceof SensitiveEndpoint ? [] : $queryParameters,
+            'body' => $endpoint instanceof SensitiveEndpoint ? '[redacted]' : $endpoint->body(),
         ];
 
         if ($endpoint instanceof SoapEndpoint) {
@@ -97,11 +98,10 @@ abstract class Action
         ]);
     }
 
-    private function args(Throwable|Response|SoapResponse $response): array
+    private function args(Endpoint $endpoint, Throwable|Response|SoapResponse $response): array
     {
-        $endpoint = $this->endpoint();
         $base = [
-            static::class, $endpoint->url(), $endpoint->body(),
+            static::class, $endpoint->url(), $endpoint instanceof SensitiveEndpoint ? '[redacted]' : $endpoint->body(),
         ];
 
         $extra = match (true) {
@@ -109,6 +109,10 @@ abstract class Action
             $response instanceof SoapResponse => [$response->code(), $response->message()],
             default => [$response->getCode(), $response->getMessage()],
         };
+
+        if ($endpoint instanceof SensitiveEndpoint) {
+            $extra[1] = '[redacted]';
+        }
 
         return [...$base, ...$extra];
     }

@@ -57,6 +57,7 @@ API_DEBUG=true
 - Supports SOAP integrations through `SoapEndpoint`, `SoapApi`, `SoapResponse`, and the optional `Endpoints\Soap` base class.
 - Refreshes an expiring auth token once automatically when an authenticated endpoint receives `401` or `403` on the first try.
 - Logs outbound calls in `api_logs`, including URL, route, HTTP method, status, attempt number, payload, direction, and duration.
+- Supports opt-in redaction of outbound request data and error details through `SensitiveEndpoint`.
 - Logs inbound calls through the `ApiLogger` middleware and reports non-`200` responses to administrators.
 - Provides a read-only `System > API Logs` table, with filters for user, role, permission, method, direction, and creation datetime.
 - Queues `ApiCallError` notifications to configured active users, or active Enso admins by default, on the `notifications` queue using shared `laravel-enso/mails` layouts and package-owned previews.
@@ -143,6 +144,39 @@ public function options(): array
     return ['sink' => $this->path];
 }
 ```
+
+### Sensitive outbound endpoints
+
+For login, token exchange, and other requests that carry secrets, implement `LaravelEnso\Api\Contracts\SensitiveEndpoint` in place of `Endpoint`. The interface extends `Endpoint` and adds no methods. A concrete endpoint that inherits its request methods can also opt in.
+
+```php
+use LaravelEnso\Api\Contracts\SensitiveEndpoint;
+use LaravelEnso\Api\Enums\Method;
+
+class Login implements SensitiveEndpoint
+{
+    public function __construct(private string $email, private string $password) {}
+
+    public function method(): Method
+    {
+        return Method::POST;
+    }
+
+    public function url(): string
+    {
+        return 'https://api.example.com/login';
+    }
+
+    public function body(): array
+    {
+        return ['email' => $this->email, 'password' => $this->password];
+    }
+}
+```
+
+Starting with `laravel-enso/api` 1.17.0, `Action` sends the original request but stores an empty `queryParameters` array and `[redacted]` as the body in `api_logs`. Failure notifications replace both the request body and the response or exception message with `[redacted]`.
+
+The URL returned by `url()` remains visible. Keep secrets out of it and use `QueryParameters` for separate query values. The marker does not change inbound logging, HTTP debug output, or exceptions propagated to the caller.
 
 ### SOAP action
 
@@ -320,6 +354,8 @@ Optional contracts:
 
 - `Client`
   Internal transport contract implemented by `Api` and `SoapApi`.
+- `SensitiveEndpoint`
+  Redacts outbound payloads in API logs and error notifications.
 - `UsesAuth`
   Adds bearer token support through a token provider.
 - `UsesBasicAuth`
